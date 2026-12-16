@@ -1,0 +1,229 @@
+DREAMCAST microSD READER — DESIGN REVIEW
+Status: PROPOSED / NOT APPROVED / DO NOT FABRICATE
+
+This is the required first deliverable, not a finished reader. No hardware,
+layout, compatibility, dimensions, or test results have been validated on a
+physical system. Approval of this review does not itself constitute approval
+of later fabrication files. No changes to the iceGDROM FPGA or firmware are
+proposed.
+
+Reference design reviewed: zeldin/iceGDROM commit
+80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0. Sources [1]–[8] below
+are pinned to this revision. The installed board and firmware revision must
+be identified and checked against it before use.
+
+A. ORIGINAL INTERFACE
+
+The reference uses the Lattice iCE40-HX8K breakout and a separate riser. Its
+README calls for an external SD card module on CN5, not a socket on the
+riser; it does not identify that module or its circuitry [1,2]. The FPGA
+implements an SPI shifter, while the RV32 firmware controls chip select and
+initialization [3,4,5]. The board guide describes breakout I/O as 3.3 V [9].
+The riser schematic and PCB show no level shifter in the CN5 SPI paths [2].
+Any conditioning within the unspecified original module is unknown.
+
+Firmware raises CS, sends 80 clocks with MOSI high at approximately 249 kHz,
+then uses CMD0, CMD8, CMD55/ACMD41 and, for SD v2, CMD58. It reads 512-byte
+blocks using CMD17 with CRC16 verification and retries, at approximately
+13.2 MHz [3]. CS is active low; the FPGA is the SPI master. These are source
+settings, not measured waveforms. The firmware distinguishes SD v1/v2 and
+high-capacity addressing; this is not proof of compatibility with every
+SDHC or SDXC card.
+
+The filesystem code attempts FAT16/FAT32, rejects FAT12, expects 512-byte
+sectors and two FATs, and tries a boot sector at LBA 0 or the first MBR
+partition [6]. Its boot-sector checks and other implementation limits must
+also pass; exFAT is not implemented. No maximum supported card capacity is
+established by these sources or by testing. Qualify specific cards and
+partition layouts, including the largest intended capacity. The supplied
+makegdimg tool creates the .GI0 images; put DISC0000.GI0, DISC0001.GI0, etc.
+in the root directory [1,6]. Raw GDI/CDI/NRG files are inputs to the tool,
+not a substitute for its output.
+
+B. CN5 CONNECTOR PINOUT — REFERENCE REVISION ONLY
+
+The table follows the numbered pads in the reference PCB and corresponding
+schematic nets [2]; it is not a generic microSD module pinout. Pin 1 is the
+square pad of the 1x9, 2.54 mm header. Directions are relative to the FPGA.
+Verify continuity and orientation on the actual riser and cable.
+
+ CN5  PCB net / function            FPGA ball [5]   Reader connection
+  1   selectable card supply         —               VDD, nominal 3.3 V
+  2   GND                            —               VSS / common ground
+  3   PB3 / MISO                     P2              card DAT0 / DO, input
+  4   PB2 / MOSI                     P1              card CMD / DI, output
+  5   PB1 / SCLK                     R1              card CLK, output
+  6   PB6 / CS                       M2              card DAT3 / CS, output
+  7   PB5 / DAT2                     N2              DAT2, see section D
+  8   PB4 / DAT1                     N3              DAT1, see section D
+  9   PB7 / card detect              M1              detect switch
+
+JP1 pin 2 supplies CN5 pin 1: JP1 1–2 selects +3V3; 2–3 selects
++3V3_FPGA [2]. The rails' power sequencing and available current depend
+on the actual assembly; select a verified compatible rail, never both.
+R7 is 10 kOhm from the selected CN5 supply to PB7/card detect. The default
+firmware expects detect shorted to GND with a card inserted [7,8]. Confirm
+that this pull-up and the chosen switch work at power-up and during removal.
+Do not connect CN5 pin 1 to a 5 V module.
+
+C. REFERENCE SCHEMATIC AND PCB REVIEW
+
+The legacy KiCad riser schematic, PCB and BOM are in [2]. CN5 is a through-
+hole 1x9 header; JP1 selects the supply and R7 biases detect. The SPI and
+DAT1/2 nets route to breakout headers; no SD socket or SD-signal level
+conversion is shown on the riser. The PCB has two copper layers and no
+copper zones; the external module, cable, its decoupling and protection are
+not defined in the reference. The card interface and selected rail must
+therefore be reviewed as a complete system, including the breakout board.
+PCB pad/net review is not a substitute for tracing the actual populated
+board and verifying its jumper settings.
+
+D. PROPOSED READER SCHEMATIC — CONCEPT, NOT A NETLIST
+
+                  reader cable / connector
+ CN5.1  3V3  -----------------+---- socket VDD
+                              +---- local bypass capacitors ---- GND
+ CN5.2  GND  ----------------------+---- socket VSS / ground plane
+ CN5.3  MISO -------------------------- socket DAT0
+ CN5.4  MOSI -------------------------- socket CMD
+ CN5.5  SCLK -------------------------- socket CLK
+ CN5.6  CS   -------------------------- socket DAT3
+ CN5.7  PB5  -------------------------- socket DAT2 [a]
+ CN5.8  PB4  -------------------------- socket DAT1 [a]
+ CN5.9  CD   -------------------------- detect switch ---- GND
+
+ [a] Proposed reference-equivalent connections, not used by the SPI driver.
+     Verify the breakout pin directions, card requirements and pull-ups
+     before deciding whether to connect or bias these lines.
+
+Place suitable low-capacitance ESD protection to ground at the accessible
+socket signals and detect, with a short return path. Check working voltage,
+clamping, leakage, capacitance and power-off/backfeed behavior against both
+the card and FPGA limits. Evaluate supply protection separately. Size local
+decoupling, bulk capacitance and any signal pull-ups from the selected card,
+socket and FPGA requirements; account for the existing R7 and avoid duplicate
+or excessive loading. Do not insert level translators, series resistors or
+other conditioning by default: add only if the electrical review and
+measurements justify them. Connect the socket shield according to the final
+ESD and mechanical design; its grounding is not yet decided.
+
+Candidate socket: Hirose DM3AT-SF-PEJM5, push-push, with normally-open
+card detect [10]. Its contact numbering, detect terminals, footprint,
+insertion/ejection clearances and shield pads must be checked against the
+manufacturer drawing and the exact ordered suffix before capture. The detect
+switch must close to ground on insertion for the unmodified firmware; verify
+with a meter. The proposed schematic is intentionally not fabrication-ready.
+
+E. PROPOSED PCB AND F. COMPONENTS
+
+Use a small replaceable two-layer front-panel daughterboard: socket at the
+enclosure opening, ESD devices immediately behind the contacts, bypass
+capacitors close to VDD/VSS, and a keyed cable connector toward the riser.
+Use a continuous ground reference under short SPI runs and provide adjacent
+ground returns in the cable. Keep SCLK away from the slot edge and other
+signals; avoid stubs and plane splits. Record actual trace and cable lengths,
+return paths and measured waveforms, including ringing at 13.2 MHz. No
+maximum length is claimed without signal-integrity testing.
+
+Preliminary parts, all subject to electrical and mechanical approval:
+ - J1: Hirose DM3AT-SF-PEJM5 microSD socket, or a verified alternative [10].
+ - J2 and cable: keyed, insulated mating connector; exact part, pin mapping,
+   wire gauge and length TBD. The reference CN5 is unkeyed.
+ - C1/C2: local ceramic bypass and bulk capacitors, values/ratings TBD.
+ - ESD array(s): low-capacitance parts, exact manufacturer and part TBD.
+ - Mounting hardware: insulated standoffs/screws, sizes TBD.
+ - Pull-ups: evaluate and specify only after checking existing rail, R7,
+   FPGA and card requirements; no unverified resistor values are approved.
+
+The socket datasheet is [10]; FPGA electrical limits and breakout schematic
+must be checked in [9,11]. Select and review manufacturer datasheets for
+every remaining component before schematic capture. No complete BOM,
+footprint, PCB outline, mounting-hole sizes/positions or cable length is yet
+specified: measure the actual enclosure, connector and cooling clearances
+first. Produce dimensioned KiCad schematic and layout, run ERC/DRC and
+independently review netlist, footprint, hole clearances and assembly before
+exporting Gerbers, drills and, if required, pick-and-place files. Keep those
+editable sources and manufacturing outputs versioned together. None exists
+yet, and no manufacturing release is authorized.
+
+G. ELECTRICAL COMPATIBILITY / RELEASE BLOCKERS
+
+1. Establish the fitted FPGA board, riser, jumper setting, rail voltage,
+   current headroom and startup/shutdown sequencing. Check selected card VDD
+   and FPGA I/O limits, including no back-powering when either rail is off.
+2. Verify CN5 numbering, keyed cable mapping, switch polarity and all net
+   continuities on actual hardware. Do not assume modules share pinouts.
+3. Complete datasheet-based ESD, pull-up, bypass and signal-loading review.
+   Verify rail stability and SCLK/MOSI/MISO/CS levels and edges at the card.
+4. Qualify actual card models, capacities, partition layouts and image files.
+   No tested maximum capacity or firmware compatibility claim exists yet.
+5. Obtain enclosure measurements, completed design files and independent
+   schematic/layout review; obtain explicit approval before fabrication.
+
+H. ENCLOSURE AND CARD TRANSFER
+
+Preferred: mount the replaceable reader behind a labeled, directly accessible
+front-panel opening, with captive insulated standoffs, a guide preventing the
+card from entering the enclosure, and enough clearance for the push-push
+ejection stroke. Use an insulating barrier over solder joints and cable
+connections. Check retention, repeated insertion, cooling airflow and
+clearance to the motherboard, fan and all other parts on the real enclosure.
+A panel-mounted socket avoids an extension's extra connector; an internal
+socket plus extension is an alternative only if its mechanical and signal
+integrity are verified. No cutout or mounting coordinates are approved.
+
+The Pi has a separate dedicated card reader/writer. Never connect it as a
+second host to the Dreamcast reader. With activity stopped, shut down and
+power off the Dreamcast, remove the card, insert it into the Pi reader, copy
+the prepared images and verify them against source checksums, unmount and
+safely eject the card, then reinstall it and restart the Dreamcast. Use
+properly obtained game images. A future automatic transfer design requires
+separate review of fail-safe, mutually exclusive electrical isolation and
+power sequencing; software arbitration alone is not sufficient.
+
+I. TEST AND VALIDATION — RECORD RESULTS; ALL CURRENTLY NOT RUN
+
+Before any FPGA or motherboard connection, inspect the unpowered assembled
+reader and cable. Compare every pin against the approved schematic; measure
+continuity end-to-end, check adjacent pins and 3V3-to-GND for shorts, and
+confirm detect open/closed behavior and mechanical retention. With a
+current-limited, independently verified 3.3 V bench supply, check socket
+VDD, ground and inrush/stability against the approved component limits.
+Exercise insertion and removal with power off.
+
+With the reader still disconnected from the FPGA and motherboard, use a
+separate verified 3.3 V SPI test host and known compatible card: capture
+initialization and CS/SCLK/MOSI/MISO, check logic levels and timing at the
+socket, mount the intended FAT volume and compare repeated full-file reads
+against known checksums. Inspect for read errors and supply droop. No 5 V
+logic. Record equipment, card model/capacity, cable length, waveforms,
+duration, cycle counts, pass criteria and results.
+
+Only after electrical checks pass, connect to the verified standalone FPGA
+and riser, still isolated from the Dreamcast motherboard. With the intended
+firmware, verify detect transitions, initialization, FAT mounting and GI0
+recognition; run sustained reads and repeated power-cycle and card-insertion
+tests across the intended cards. Agree test durations, cycle counts and
+electrical tolerances before testing. Investigate every CRC/read error or
+unexplained reset; do not infer a pass from boot alone. Finally, after
+approval, integrate with the motherboard and repeat functionality, retention,
+insulation, clearance and cooling checks. Record failures and retest after
+any change. Never fabricate or connect an unverified design.
+
+SOURCES
+
+[1] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/README.md
+[2] https://github.com/zeldin/iceGDROM/tree/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser
+    Review riser.sch, riser.kicad_pcb and bom.txt together.
+[3] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/sdcard.c
+[4] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/fpga/source/sdcard/sdcard_spi.v
+[5] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/fpga/source/top.pcf
+[6] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/fatfs.c
+[7] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/config.h
+[8] https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/main.c
+[9] https://www.latticesemi.com/view_document?document_id=50373
+    iCE40HX-8K Breakout Board user guide.
+[10] https://pdf.datasheet.support/b3c95f83/hirose.com/DM3AT-SF-PEJM5%2840%29.html
+     Hirose DM3 series datasheet mirror; verify exact manufacturer revision.
+[11] https://www.latticesemi.com/iCE40
+     Lattice iCE40 family product and documentation page.
