@@ -5,22 +5,30 @@ blocked. **Not approved for connection, purchase, or fabrication.**
 
 ## 1. Executive summary
 
+- **[SOURCE-CONFIRMED]** Repository work is split across `main` and remote
+  branch [`copilot/custom-dreamcast-microsd-reader-design`](https://github.com/cruefan94/Dreamcast-project-/tree/copilot/custom-dreamcast-microsd-reader-design).
+  Open pull request
+  [`#1 Add preliminary Dreamcast microSD reader design review`](https://github.com/cruefan94/Dreamcast-project-/pull/1)
+  contains an earlier plaintext review. It has not been merged or approved.
+  The Markdown reports on `main` are the consolidated source/constraint summary;
+  no production manufacturing files exist.
 - **[BLOCKED] Console and GD-ROM revisions are not identified.** The project
   repository contains no board photographs, serial/model data, GD-ROM label,
   or physical measurements. The Sega VA0, VA1, XU937, and XV779 references
   below are alternatives; none is assigned to this unit.
 - **[SOURCE-CONFIRMED]** The iceGDROM riser exposes a 1×9, 2.54 mm CN5 header.
   Its PCB net data assigns CN5.1 to a separate net that connects through R7
-  (10 kΩ) to PB7; CN5.9 connects directly to PB7. This is the reverse of the
-  assumption that CN5.9 goes through R7.
+  (10 kΩ) to PB7; CN5.9 connects directly to PB7. JP1 can connect that same
+  CN5.1 net to `+3V3` or `+3V3_FPGA`, but the fitted jumper position and rail
+  state remain physically unverified.
 - **[SOURCE-CONFIRMED]** iceGDROM firmware treats PB7 as active-low card
   detect by default. `main.c` configures PB7 as an input without enabling the
-  FPGA soft-core GPIO pull-up. The riser schematic shows R7 only between PB7
-  and CN5.1; it is not itself a pull-up to a named rail.
-- **[INFERRED]** If CN5.1 is supplied with 3.3 V externally, R7 can act as a
-  10 kΩ pull-up for PB7. The riser silk includes “SDCARD 3.3V”, but neither
-  the schematic nor PCB net data connects CN5.1 to a named 3.3 V rail. The
-  label alone does not establish a source, direction, or current capacity.
+  FPGA soft-core GPIO pull-up. R7 is 10 kΩ between PB7 and the JP1-selected
+  CN5.1 supply net.
+- **[SOURCE-CONFIRMED]** JP1 pin 2 is tied to the CN5.1 net. JP1 pin 1 is
+  `+3V3`; JP1 pin 3 is `+3V3_FPGA`. A two-position jumper can select only one
+  of those rails for CN5.1. R7 is 10 kΩ from that selected rail through the
+  CN5.1 net to PB7.
 - **[BLOCKED]** The original SD module’s supply and logic circuits are
   undocumented in the iceGDROM files reviewed. No regulator, module part
   number, wiring diagram, or physical module is available here. Do not assume
@@ -58,6 +66,21 @@ was made.
 | B | [Sega Dreamcast VA0 Schematics](https://retrotechwiki.com/Sega_Dreamcast_VA0_Schematics) · [service-document directory](https://github.com/luckyseoul/dreamcast-docs/tree/main/files/service) | VA0 block diagram; CPU/DRAM, GPU/VRAM, video DAC, ROM/flash/I/O, connectors, sound/clock, and PSU sheets. PSU is marked Sega 837-13570. | **SOURCE-CONFIRMED:** listed sheets and VA0 context. Use only if the physical board is confirmed VA0; not applied to this unit. |
 | C | [ConsoleMods motherboard information](https://consolemods.org/wiki/Dreamcast:Motherboard_Information) | Lists `Dreamcast VA0 FULL.pdf`, `Dreamcast VA1 FULL.pdf`, `Dreamcast GD-ROM XU937.pdf`, and `Dreamcast GD-ROM XV779.pdf`. | **SOURCE-CONFIRMED:** these are separate alternatives. Actual motherboard and drive type are **BLOCKED** pending inspection; no pinout from one revision is applied to another. |
 | D | [Original `zeldin/iceGDROM` reference at commit `80a9fa6`](https://github.com/zeldin/iceGDROM/tree/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0) | Riser schematic, PCB, BOM, README, SPI firmware, card-detect code, and FPGA pin constraints. | **SOURCE-CONFIRMED:** primary evidence for CN5 and firmware behavior. It is separate from Sega’s Dreamcast motherboard/GD-ROM schematics. |
+
+## 3A. Current repository workstream
+
+| Item | Current status | Deliverable status |
+|---|---|---|
+| `main` at `e877603` | Consolidated Markdown reports and README links. | **SOURCE AUDIT / NOT APPROVED** |
+| Remote branch `copilot/custom-dreamcast-microsd-reader-design` at `3a4ccdf` | Earlier plaintext design review plus README link. | **PROPOSED / NOT APPROVED** |
+| Pull request #1 | Open branch-to-main review. It is not merged. | Review required before resolution |
+| iceGDROM reference | Commit `80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0` investigated. | Source evidence established |
+| Hardware, firmware, and PCB | No files for physical results or editable KiCad source exist in `main`. | **BLOCKED** |
+
+The branch report and the Markdown reports overlap. The branch report is
+preserved as current work; this document is the more complete current audit.
+Any later merge or design release must reconcile the two files rather than
+silently duplicate them.
 
 ### Document page and sheet pointers
 
@@ -151,7 +174,7 @@ and FPGA pin constraints agree for pads 2–9.
 
 | Physical row position* | Schematic pin | PCB pad | PCB net / schematic label | Signal function | FPGA endpoint in reference | Voltage status | Evidence |
 |---|---:|---:|---|---|---|---|---|
-| Pad 1 end; square pad | 1 | 1 | `Net-(CN5-Pad1)`; R7 end | **UNVERIFIED.** Possible external 3.3 V/module supply or auxiliary connection; not explicitly net-labelled as power. | Through R7 10 kΩ to PB7 | **UNVERIFIED.** No source or measured voltage | **SOURCE-CONFIRMED** CAD net; purpose **INFERRED** |
+| Pad 1 end; square pad | 1 | 1 | `Net-(CN5-Pad1)`; R7 end; JP1 center pad | JP1-selectable 3.3 V supply for card/module and R7 bias rail | Through R7 10 kΩ to PB7 | Reference rails documented; fitted jumper and measured voltage **BLOCKED** | **SOURCE-CONFIRMED** CAD/JP1 net; physical state **BLOCKED** |
 | Next | 2 | 2 | GND | Ground | Riser ground | Physical potential **UNVERIFIED** | **SOURCE-CONFIRMED** CAD |
 | Next | 3 | 3 | PB3 / D0 / MISO | Card DO/MISO to FPGA | PORTB3, FPGA package P2 | **UNVERIFIED** physical level; direct GPIO in schematic | **SOURCE-CONFIRMED** |
 | Next | 4 | 4 | PB2 / CMD / MOSI | FPGA MOSI to card CMD/DI | PORTB2, FPGA package P1 | **UNVERIFIED** physical level; direct GPIO in schematic | **SOURCE-CONFIRMED** |
@@ -179,6 +202,7 @@ pad 1 (square)  1 — 2 — 3 — 4 — 5 — 6 — 7 — 8 — 9  pad 9
 - Schematic CN5 symbol: [`riser.sch`, around CN5 and its notes](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/riser.sch#L600).
 - Schematic CN5 signal notes and labels: [same file, CN5 labels](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/riser.sch#L632).
 - PCB CN5 pads 1–9: [`riser.kicad_pcb`, CN5 footprint](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/riser.kicad_pcb#L643).
+- JP1 selectable supply: [`riser.kicad_pcb`, JP1 footprint](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/riser.kicad_pcb#L1265) and [JP1 schematic](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/riser.sch#L1171).
 - PCB R7 pads and values: [R7 footprint](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/riser.kicad_pcb#L946) and [BOM](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/pcb/riser/bom.txt).
 - Firmware SD signal defines: [`sdcard.c`](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/sdcard.c#L12).
 - Card detect polarity and GPIO init: [`config.h`](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/config.h#L8), [`hardware.h`](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/hardware.h#L1), and [`main.c`](https://github.com/zeldin/iceGDROM/blob/80a9fa6c8f287ae26b7a5ffd3c6002794bb29ae0/rv32/source/main.c#L60).
@@ -187,20 +211,19 @@ pad 1 (square)  1 — 2 — 3 — 4 — 5 — 6 — 7 — 8 — 9  pad 9
 ## 7. CN5 pad 1 investigation
 
 - **[SOURCE-CONFIRMED]** PCB pad 1 is assigned to `Net-(CN5-Pad1)`, not a
-  named `+3V3` net. The net connects to R7’s second pad. The other R7 pad is
-  `/PB7`. The layout therefore contains a 10 kΩ path from CN5.1 to PB7; pad 1
-  is not simply an unconnected copper pad in the source CAD.
-- **[SOURCE-CONFIRMED]** There is no shown riser regulator or direct named
-  supply connection on CN5.1.
-- **[INFERRED]** The silk “SDCARD 3.3V” and the R7 connection are consistent
-  with CN5.1 being intended to receive a 3.3 V signal/supply from an external
-  SD module, making R7 a PB7 pull-up. This is a plausible interpretation only;
-  the schematic does not name CN5.1, state power direction, or identify its
-  upstream source.
-- **[UNVERIFIED]** Whether the actual pad-1 trace reaches only R7, has
-  additional copper/assembly modifications, or is connected to module VCC.
+  permanent raw rail name. It connects to R7’s second pad and JP1 pin 2.
+  The other R7 pad is `/PB7`.
+- **[SOURCE-CONFIRMED]** JP1 pin 1 is `+3V3`; JP1 pin 2 is
+  `Net-(CN5-Pad1)`; JP1 pin 3 is `+3V3_FPGA`. A two-position jumper can
+  connect CN5.1/R7 to one of those rails.
+- **[SOURCE-CONFIRMED]** The layout is therefore not a 5 V supply net. Its
+  source is a selectable 3.3 V rail, but the populated board's selected rail
+  is not recorded in this repository.
+- **[UNVERIFIED]** Whether the actual board uses a jumper, whether the module
+  has additional power wiring, and whether there are assembly modifications.
 - **[BLOCKED]** Do not connect CN5.1 to a new supply or to socket VDD until the
-  physical board and external module wiring are traced and measured.
+  physical board, JP1 position, rail voltages, and module wiring are traced
+  and measured.
 
 ## 8. CN5 pad 9, R7, and PB7 card detect
 
@@ -214,9 +237,9 @@ pad 1 (square)  1 — 2 — 3 — 4 — 5 — 6 — 7 — 8 — 9  pad 9
 - **[SOURCE-CONFIRMED]** Firmware initializes PORTB to zero and DDRB to input,
   then makes PB1, PB2, and PB6 outputs for SPI. PB7 remains an input with no
   firmware-enabled pull-up.
-- **[SOURCE-CONFIRMED]** R7 is 10 kΩ from PB7 to CN5.1. The resistor is not
-  connected to GND or a named power rail in the reference PCB net data.
-- **[INFERRED]** If CN5.1 is tied to a valid 3.3 V source, R7 provides a
+- **[SOURCE-CONFIRMED]** R7 is 10 kΩ from PB7 to CN5.1. CN5.1 is tied to
+  either `+3V3` or `+3V3_FPGA` through JP1, as selected by the jumper.
+- **[INFERRED]** With JP1 selecting a valid 3.3 V source, R7 provides a
   10 kΩ pull-up for PB7. Without a high-level source on CN5.1, R7 is not a
   guaranteed pull-up or pull-down; the “card removed = high” state could
   float unless the module supplies a bias.
@@ -229,7 +252,7 @@ pad 1 (square)  1 — 2 — 3 — 4 — 5 — 6 — 7 — 8 — 9  pad 9
 
 | Electrical item | Source finding | Status |
 |---|---|---|
-| SD-card VDD | The reference riser does not show a regulator or named supply routed to a CN5 pad. `SDCARD 3.3V` is silk text only. | **SOURCE-CONFIRMED** CAD absence; actual module voltage **BLOCKED** |
+| SD-card VDD | CN5.1 is the selectable 3.3 V side of JP1 and R7. The selected rail and the populated module wiring still require physical measurement. | **SOURCE-CONFIRMED** source CAD; fitted state **BLOCKED** |
 | SD-module input | README names an “SD Card module” but provides no module model, circuit, or power source. | **UNVERIFIED** |
 | FPGA SPI logic | CN5 signal lines are direct PB GPIO nets; no dedicated voltage translator is shown at CN5. Actual installed I/O-bank voltage is not measured. | **SOURCE-CONFIRMED** routing; voltage **UNVERIFIED** |
 | Card-detect level | PB7 is active-low in firmware. A high level when removed needs a valid external bias; the role of CN5.1/R7 is unresolved. | Firmware polarity **SOURCE-CONFIRMED**; physical levels **BLOCKED** |
@@ -244,12 +267,12 @@ assume all four are 3.3 V merely because the silk contains “3.3V”.
 
 This is **[PROPOSED]**, not a released circuit:
 
-1. First determine whether CN5.1 is a 3.3 V source, a module power input, or
-   merely the PB7 bias lead. Establish its source, direction, and available
-   current.
-2. If a valid 3.3 V source is already present on CN5.1 and is rated for the
-   selected card/module’s peak current, use that single source for the socket
-   with local decoupling. Preserve the existing R7-to-PB7 path.
+1. First verify the installed JP1 jumper and the voltage/current at CN5.1.
+   Confirm whether the module receives CN5.1 directly and whether R7 is
+   intended as the PB7 bias.
+2. If the selected 3.3 V rail is rated for the selected card/module’s peak
+   current and has acceptable sequencing/ripple, use that single source for
+   the socket with local decoupling. Preserve the existing R7-to-PB7 path.
 3. If no suitable source is present, use one separately verified regulated
    3.3 V source for the socket, with current capacity chosen from the selected
    card/module datasheets. Include local decoupling and reverse-current
@@ -403,6 +426,8 @@ modification is authorized by this review.
 - [ ] Photograph and identify Dreamcast motherboard and GD-ROM assembly.
 - [ ] Select the applicable VA0/VA1 and XU937/XV779 reference set.
 - [ ] Photograph original riser and SD module, both sides, with CN5 orientation.
+- [ ] Record the JP1 jumper position and whether it selects `+3V3` or
+      `+3V3_FPGA` for CN5.1/R7.
 - [ ] Measure CN5.1, CN5.9, R7, module supply, FPGA supply, and detect states
       with instrument details and powered/unpowered conditions.
 - [ ] Confirm CN5.1 source/direction and whether R7 is the actual PB7 pull-up.

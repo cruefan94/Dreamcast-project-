@@ -5,6 +5,13 @@
 iceGDROM FPGA and firmware. No FPGA pin changes or firmware changes are
 proposed.
 
+**Repository status:** A later, more complete source audit is in
+[sega-documents-cn5-power-review.md](sega-documents-cn5-power-review.md).
+It records the open branch/PR status and supersedes any earlier prose that
+states CN5.1 has no selectable 3.3 V connection. The review below remains
+preliminary until physical CN5, JP1, card-detect, rail, and enclosure checks
+are complete.
+
 ## Decision summary
 
 Use a small, replaceable front-panel carrier with a native 3.3 V microSD socket,
@@ -13,13 +20,12 @@ keyed connection to the riser. Keep the existing CN5 SPI pins and PB7 card
 detect unchanged. Do not fit level translators or an SD-module regulator
 unless measurements show one is required.
 
-The reference files establish the SPI signals and most of CN5, but expose a
-blocking discrepancy: the CN5 PCB pad/net data does not show a 3.3 V supply,
-while the board silk says “SDCARD 3.3V”. CN5 pad 1 is a separate net connected
-to PB7 through R7 (10 kΩ), while pad 9 is directly PB7. The existing firmware
-uses PB7 as active-low card detect. The exact role of pad 1 and the existing
-reader module’s power source must be traced and measured before wiring or
-releasing a schematic.
+The reference files establish the SPI signals and most of CN5. CN5 pad 1 is
+the center net of JP1, which can select `+3V3` or `+3V3_FPGA`; R7 (10 kΩ)
+biases PB7 from that selected net. CN5 pad 9 is directly PB7. The existing
+firmware uses PB7 as active-low card detect. The fitted JP1 position and the
+existing reader module’s power source must be traced and measured before wiring
+or releasing a schematic.
 
 ## A. Original iceGDROM interface analysis
 
@@ -49,7 +55,7 @@ number**, not a generic SD-module header convention.
 
 | CN5 pad | Reference net / label | Proposed use |
 |---:|---|---|
-| 1 | `Net-(CN5-Pad1)`; connected to PB7 through R7, 10 kΩ | Leave unconnected on the reader pending continuity tracing; do not treat as VCC |
+| 1 | `Net-(CN5-Pad1)`; JP1 center pad; connected to PB7 through R7, 10 kΩ | JP1-selectable 3.3 V supply node; verify fitted jumper and module wiring |
 | 2 | GND | Ground reference |
 | 3 | PB3 / D0 / MISO | Card DO to FPGA MISO |
 | 4 | PB2 / CMD / MOSI | FPGA MOSI to card CMD |
@@ -59,13 +65,14 @@ number**, not a generic SD-module header convention.
 | 8 | PB4 / D1 | Unused in SPI mode |
 | 9 | PB7 / CD | Active-low card-detect input in the default firmware |
 
-**Electrical gate:** The PCB net list shows no CN5 pad assigned to a named
-`+3V3` net. Pad 1 is not a verified power pin. The schematic’s “SDCARD 3.3V”
-silkscreen text does not establish a supply connection. Before connecting a
-custom reader, trace CN5 pads 1 and 9 on the physical riser, identify how the
-existing module is powered, and measure its power and logic rails. The custom
-design must get card power from a verified 3.3 V source with adequate current
-capacity and share the riser ground; it must not source 5 V to the socket.
+**Electrical gate:** The PCB net list assigns CN5.1 to JP1 pin 2, while JP1
+pin 1 is `+3V3` and JP1 pin 3 is `+3V3_FPGA`. Pad 1 is therefore a selectable
+3.3 V supply node, not a verified module pinout or a 5 V rail. The fitted
+jumper position and external module wiring remain unverified. Before
+connecting a custom reader, trace CN5 pads 1 and 9 on the physical riser,
+identify how the existing module is powered, and measure its power and logic
+rails. The custom design must get card power from a verified 3.3 V source with
+adequate current capacity and share the riser ground.
 
 ## C. Existing schematic and PCB review
 
@@ -75,8 +82,8 @@ capacity and share the riser ground; it must not source 5 V to the socket.
 - The PCB is a 2-layer, 1.6 mm board with a 100 × 90 mm outline. It has no
   copper zones/ground plane. CN5 is a through-hole header; there is no
   dedicated microSD socket, card-contact ESD array, or level translator shown
-  at CN5. R7 is 10 kΩ between PB7 and CN5 pad 1; the source does not establish
-  pad 1 as a power pin.
+  at CN5. R7 is 10 kΩ between PB7 and CN5 pad 1; JP1 connects CN5 pad 1 to
+  `+3V3` or `+3V3_FPGA`, but the actual jumper position remains unverified.
 - The FPGA signals are direct GPIO-level connections; no dedicated voltage
   translation is shown for the SD interface. Keep the card interface at the
   verified FPGA I/O voltage (expected to be 3.3 V) and confirm this at the
@@ -88,9 +95,9 @@ capacity and share the riser ground; it must not source 5 V to the socket.
 ## D. Proposed reader schematic (concept)
 
 This is the review-level connection proposal, not a released KiCad schematic.
-J1 retains CN5’s verified signal assignments. J_PWR is a separate, provisional
-power input to avoid misusing CN5 pad 1. Its source, connector, and rating must
-be approved after measuring the riser.
+J1 retains CN5’s verified signal assignments. J_PWR is provisional and may be
+unneeded if the fitted JP1 rail is sufficient and physically verified; its
+source, connector, and rating must be approved after measuring the riser.
 
 ```text
                          U1: low-capacitance ESD protection
@@ -182,14 +189,14 @@ recommended land pattern, not a generic microSD footprint.
 
 | Item | Finding / design requirement |
 |---|---|
-| Card supply | 3.3 V nominal for this design. CN5 does not expose a verified 3.3 V supply; identify and measure a suitable source and current budget first. |
+| Card supply | 3.3 V nominal. CN5.1 is selectable through JP1 between `+3V3` and `+3V3_FPGA`; verify the installed jumper and rail/current first. |
 | SPI logic | Direct 3.3 V-compatible logic is expected from the FPGA GPIO interface; confirm the actual riser/breakout I/O rail. No 5 V connection or level conversion is proposed. |
 | SPI mode | Mode 0, idle-low SCLK, sample on rising edge. |
 | SPI clock | 249 kHz during initialization; 13.2 MHz for normal reads, per firmware divider values. |
 | CS | PB6 / CN5.6, active low during commands/read; high between transactions. Candidate 47 kΩ pull-up requires review. |
 | MOSI / MISO | FPGA PB2 → card CMD/DI; card DAT0/DO → FPGA PB3. |
 | Ground | CN5.2 is GND. All socket, ESD, power-input, and FPGA returns need the same ground reference. |
-| Card detect | PB7 / CN5.9, active low by default. Socket switch must preserve this polarity. CN5.1/R7 remains unresolved and is not assigned to VCC. |
+| Card detect | PB7 / CN5.9, active low by default. Socket switch must preserve this polarity. R7 is 10 kΩ to CN5.1; JP1 selects whether CN5.1 uses `+3V3` or `+3V3_FPGA`. |
 | Signal length | Reference does not specify the SD module cable length or trace-length constraint. Keep reader routes short and avoid uncharacterized extension cables. |
 | Card addressing | Source supports SDSC byte addressing and SDHC block addressing; 32-bit sector numbers imply a theoretical 2 TiB address ceiling with 512-byte sectors, not a tested card-size guarantee. |
 | Filesystem | Firmware parses FAT16/FAT32 with 512-byte sectors; FAT12 is explicitly rejected. exFAT is not supported. Use tested FAT16/FAT32 media and the expected `DISC0000.GI0`, `DISC0001.GI0`, … naming/image format. Do not claim out-of-box SDXC/exFAT compatibility. |
